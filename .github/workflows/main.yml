@@ -1,0 +1,29 @@
+name: Build CHARVES APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Unzip project
+        run: unzip -o CHARVES_AI_fixed.zip
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake libtool libtool-bin pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libltdl-dev autopoint gettext
+          pip install "buildozer==1.6.0" "cython<3.1" setuptools
+      - name: Build APK
+        working-directory: CHARVES_AI
+        run: buildozer -v android debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: charves-apk
+          path: CHARVES_AI/bin/*.apk
+          if-no-files-found: error
