@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CHARVES AI</title>
+<meta name="claude:search" content="CHARVES AI is a red and black cyberpunk chat assistant. You can type or speak, ask questions, do maths, save notes and open popular websites.">
+<style>
+:root{--bg:#050507;--fg:#fff;--red:#ff1f3d;--dim:#59050f;--ai:#ffa6b3;box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}html,body{height:100%;margin:0}
+body{background:var(--bg) linear-gradient(#ff1f3d14 1px,transparent 1px) 0 0/48px 48px;color:var(--fg);font:15px system-ui,sans-serif}
+main{height:100%;max-width:640px;margin:auto;display:flex;flex-direction:column;gap:10px;padding:12px}
+.row{display:flex;gap:10px;align-items:center}
+button,input{font:inherit;border-radius:12px;padding:12px;color:var(--fg)}
+button{background:var(--dim);border:0;font-weight:700;box-shadow:0 0 10px #ff1f3d55}
+button:active{background:var(--red)}
+input{flex:1;min-width:0;background:#17050a;border:1px solid var(--dim)}
+#core{width:90px;height:90px;margin:auto;border-radius:50%;border:3px solid var(--red);border-left-color:transparent;display:grid;place-items:center;flex:none;box-shadow:0 0 24px #ff1f3d88;animation:s 6s linear infinite}
+#core.on{animation-duration:.8s}#core b{font-size:36px}
+@keyframes s{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#core{animation:none}}
+#chat{flex:1;overflow-y:auto;min-height:0}
+.m{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px;color:var(--ai)}
+.you{text-align:right;color:var(--fg)}a{color:var(--red)}
+</style></head><body><main>
+<div class="row"><span id="status" style="flex:1">• Ready</span><button id="voice">Voice: off</button></div>
+<div id="core"><b>C</b></div>
+<div id="chat" aria-live="polite"></div>
+<form class="row" id="form"><input id="in" placeholder="Ask CHARVES" autocomplete="off"><button>Send</button></form>
+<div class="row"><button id="mic" style="flex:1">Speak</button><button id="copy" style="flex:1">Copy reply</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),hist=[];
+let last="",busy=false,voice=false,notes=[];
+try{notes=JSON.parse(localStorage.getItem("notes"))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem("notes",JSON.stringify(notes))}catch(e){}};
+const ready=window.claude?.use?window.claude.use("sample").catch(()=>null):Promise.resolve(null);
+ready.then(s=>$("status").textContent=s?"• AI online":"• Offline commands only");
+function add(text,you){const d=document.createElement("div");d.className="m"+(you?" you":"");d.textContent=text;$("chat").append(d);d.scrollIntoView();return d}
+function link(d,url,label){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.textContent=label;d.append("\n",a)}
+function calc(s){
+  const t=s.match(/\d+(\.\d+)?|\S/g)||[];let i=0;
+  const atom=()=>{const x=t[i++];if(x==="-")return -power();if(x==="+")return power();if(x==="("){const v=sum();if(t[i++]!==")")throw 0;return v}if(!/^\d/.test(x))throw 0;return +x};
+  const power=()=>{const v=atom();if(t[i]==="^"){i++;return v**power()}return v};
+  const term=()=>{let v=power();while("*/%".includes(t[i]||"?")){const o=t[i++],b=power();v=o==="*"?v*b:o==="/"?v/b:v%b}return v};
+  const sum=()=>{let v=term();while(t[i]==="+"||t[i]==="-"){const o=t[i++],b=term();v=o==="+"?v+b:v-b}return v};
+  const v=sum();if(i<t.length||!isFinite(v))throw 0;return +v.toPrecision(12);
+}
+const sites={youtube:"https://youtube.com",whatsapp:"https://web.whatsapp.com",google:"https://google.com",instagram:"https://instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com",github:"https://github.com"};
+function local(q){
+  const low=q.toLowerCase().replace(/[?.! ]+$/,"");let m;
+  if(m=low.match(/^(?:open|launch) (.+)/))return sites[m[1]]?{text:"Tap to open:",url:sites[m[1]],label:m[1]}:{text:"A web page can't open phone apps. I can open: "+Object.keys(sites).join(", ")+"."};
+  if(m=low.match(/^(?:search(?: for)?|google) (.+)/))return{text:"Tap to search:",url:"https://www.google.com/search?q="+encodeURIComponent(m[1]),label:m[1]};
+  if(m=q.match(/^remember (?:that )?(.+)/i)){notes.push(m[1]);save();return{text:"Saved to memory."}}
+  if(low==="what do you remember")return{text:notes.join("\n")||"Nothing saved yet."};
+  if(low==="forget everything"||low==="clear memory"){notes=[];hist.length=0;save();return{text:"Memory cleared."}}
+  if(/^(what('s| is) the )?time( now)?$|^what time is it$/.test(low))return{text:"It is "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+"."};
+  if(/^(what('s| is) )?(the |today's )?date( today)?$/.test(low))return{text:"Today is "+new Date().toDateString()+"."};
+  const e=low.replace(/^(calculate|what is|what's)\s+/,"").replace(/x/g,"*").replace(/\*\*/g,"^");
+  if(/^[\d\s.+\-*\/%()^]+$/.test(e)&&/[+\-*\/%^]/.test(e)){try{return{text:e+" = "+calc(e)}}catch(x){return{text:"I can't calculate that."}}}
+}
+function say(t){if(voice&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.slice(0,600));u.lang=/[\u0900-\u097f]/.test(t)?"hi-IN":"en-IN";speechSynthesis.speak(u)}}
+async function send(q){
+  if(!q||busy)return;
+  busy=true;$("in").value="";add(q,true);$("core").classList.add("on");
+  const d=add("Thinking...");
+  try{
+    const l=local(q);
+    if(l){d.textContent=last=l.text;if(l.url)link(d,l.url,l.label)}
+    else{
+      const ai=await ready;
+      if(!ai)d.textContent=last="AI isn't available here. Try time, date, maths, remember, search or open.";
+      else{
+        const msgs=[...hist.slice(-8),{role:"user",content:q}];
+        const system="You are CHARVES AI, an intelligent, professional, helpful, futuristic assistant. Be concise, plain text. Reply in the user's language (Hindi, Hinglish or English). Saved user notes: "+(notes.join("; ")||"none")+"\nCurrent time: "+new Date()+"\n\n";
+        const web=/weather|news|today|latest|mausam|price/i.test(q);
+        const r=await ai([{role:"user",content:system+msgs[0].content},...msgs.slice(1)],{cache:false,webSearch:web,onText:({text})=>d.textContent=text});
+        d.textContent=last=r.text;
+        hist.push({role:"user",content:q},{role:"assistant",content:r.text});
+        (r.sources||[]).slice(0,3).forEach(s=>/^https?:/.test(s.url)&&link(d,s.url,s.title||s.url));
+      }
+    }
+    say(last);
+  }catch(e){d.textContent=e.code==="rate_limited"?"Too many requests. Wait a little and try again.":e.code==="not_granted"?"AI permission was not allowed. Offline commands still work.":"AI failed. Please try again."}
+  busy=false;$("core").classList.remove("on");d.scrollIntoView({block:"end"});
+}
+$("form").onsubmit=e=>{e.preventDefault();send($("in").value.trim())};
+$("voice").onclick=e=>{voice=!voice;e.target.textContent="Voice: "+(voice?"on":"off");if(!voice)window.speechSynthesis?.cancel()};
+$("copy").onclick=async e=>{try{await navigator.clipboard.writeText(last);e.target.textContent="Copied"}catch(x){e.target.textContent="Long-press to copy"}setTimeout(()=>e.target.textContent="Copy reply",1500)};
+$("mic").onclick=()=>{
+  const no=()=>{add("Voice input is blocked here. Use your keyboard's mic button instead.");$("core").classList.remove("on")};
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return no();
+  try{const r=new R();r.lang="en-IN";r.onresult=e=>send(e.results[0][0].transcript);r.onerror=no;r.onend=()=>{if(!busy)$("core").classList.remove("on")};r.start();$("core").classList.add("on")}catch(x){no()}
+};
+add("Systems initialized. How can I help?");
+</script></body></html>
